@@ -46,9 +46,9 @@ USER_AGENT = "VdvLive-mapping/1.0 (+https://github.com/ondrej-li/vdv-live)"
 # the next timer run; refresh-mapping.sh counts the hours and escalates on its own.
 DEFERRED = 75
 
-# Answers that mean "ask again later" rather than "this request or this archive is
-# wrong". 5xx is the portal itself: it is a ministry IIS box and answers 500 for
-# hours at a time around a republication.
+# Answers that mean "ask again in a moment" rather than "there is nothing there":
+# worth another attempt inside this run. 5xx is the portal itself - it is a
+# ministry IIS box and answers 500 for hours around a republication.
 TRANSIENT_STATUS = {408, 425, 429, 500, 502, 503, 504}
 
 # Enough attempts to ride out a blip, few enough to stay inside the unit's
@@ -58,7 +58,7 @@ BACKOFF = (5, 30)
 
 
 class Defer(Exception):
-    """The portal could not be read; the next timer run tries again."""
+    """The portal had nothing to give; the next timer run asks again."""
 
 
 def transient(error):
@@ -69,24 +69,39 @@ def transient(error):
                               ConnectionError, socket.timeout, TimeoutError))
 
 
-def attempt(what, operation):
+def attempt(what, operation, hint=""):
     """Run `operation`, retrying while the failure looks transient.
 
-    Raises Defer once the attempts are spent, so a poll that never reached the
-    portal is reported as a deferral instead of as a broken unit.
+    Every answer the portal gives is somebody else's to fix: a 500 while it
+    republishes, and a 404 when it has taken the archive down or moved it, are the
+    same thing from here - the mapping cannot be checked, the last verified one
+    keeps being served, and the wrapper escalates if it lasts. So both end in
+    Defer. Only an error of ours (a bug, an unwritable file) is raised, so that
+    the unit fails and somebody looks.
     """
+    last = None
     for number in range(1, ATTEMPTS + 1):
         try:
             return operation()
         except Exception as error:              # noqa: BLE001 - classified below
+            last = error
+            if isinstance(error, urllib.error.HTTPError) \
+                    and error.code not in TRANSIENT_STATUS:
+                # An answer, not a hiccup: retrying will not change it.
+                raise Defer(f"{what} failed: {error}.{hint}") from error
             if not transient(error):
                 raise
             if number == ATTEMPTS:
-                raise Defer(f"{what} failed {ATTEMPTS} times, last: {error}") from error
+                break
             wait = BACKOFF[min(number - 1, len(BACKOFF) - 1)]
             print(f"{what} failed ({error}); retrying in {wait}s", flush=True)
             time.sleep(wait)
-    raise AssertionError("unreachable")
+    raise Defer(f"{what} failed {ATTEMPTS} times, last: {last}.{hint}")
+
+
+def directory_of(url):
+    """The listing an archive URL sits in, for a message that can be acted on."""
+    return url.rsplit("/", 1)[0] + "/" if "/" in url else url
 
 
 def iso_date(http_date):
@@ -125,7 +140,9 @@ def identity(url=ARCHIVE_URL):
                 "bytes": size,
             }
 
-    return attempt("asking the portal for the archive identity", once)
+    return attempt("asking the portal for the archive identity", once,
+                   hint=f" The portal may be republishing, or the archive may have "
+                        f"moved: {directory_of(url)}")
 
 
 def recorded(path):
@@ -167,7 +184,8 @@ def download(url, path, expected_bytes=-1):
             raise ConnectionError(
                 f"archive is {written} bytes, the portal announced {expected_bytes}")
 
-    attempt("downloading the archive", once)
+    attempt("downloading the archive", once,
+            hint=f" It is listed at {directory_of(url)}.")
 
 
 def write_atomically(document, path):

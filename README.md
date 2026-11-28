@@ -222,9 +222,11 @@ only true for the archive it was built from, and the portal republishes about
 three times a week and renumbers every entry when it does.
 
 The portal is a ministry IIS server and does answer 500, or nothing at all, for
-hours around a republication. A poll that could not read it exits `EX_TEMPFAIL`
-(75), which the unit counts as a completed run, so an outage upstream is not
-reported as a broken unit; the timer just tries again next hour. The wrapper
+hours around a republication - and on 28 November 2026 it emptied `/pub/JDF/`
+outright and answered 404 for the rest of the day. A poll that could not read it,
+for any of those reasons, exits `EX_TEMPFAIL` (75), which the unit counts as a
+completed run, so a change upstream is not reported as a broken unit; the timer
+tries again next hour. The wrapper
 counts the deferrals and mails the owner once the mapping has been unverified for
 twelve of them, then at most once a day, and once more when the portal answers
 again. Failures that are ours - a mapping with too few lines, an unwritable file -

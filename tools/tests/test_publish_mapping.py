@@ -1,7 +1,8 @@
 """Tests for the deferral in tools/publish-mapping.py.
 
-The publisher runs from a timer against a ministry server that answers 500 for
-hours at a time. What matters is which failures it retries, which it reports as
+The publisher runs from a timer against a ministry server that answers 500 while
+it republishes and 404 once it takes the archive down - both seen on 27-28
+November 2026. What matters is which failures it retries, which it reports as
 "ask again next hour" (so the unit is not marked failed), and which it leaves as
 a real failure for someone to look at.
 """
@@ -93,7 +94,8 @@ class AttemptTests(unittest.TestCase):
         self.assertEqual(publish.attempt("polling", operation), "ok")
         self.assertEqual(len(calls), 2)
 
-    def test_a_real_failure_is_not_retried(self):
+    def test_a_missing_archive_is_deferred_without_retrying(self):
+        """404 means the portal took the archive down or moved it: not ours."""
         calls = []
 
         def operation():
@@ -102,9 +104,40 @@ class AttemptTests(unittest.TestCase):
             self.addCleanup(error.close)
             raise error
 
-        with self.assertRaises(urllib.error.HTTPError):
-            publish.attempt("polling", operation)
+        with self.assertRaises(publish.Defer) as caught:
+            publish.attempt("polling", operation, hint=" listed here")
+        self.assertEqual(len(calls), 1, "a 404 will not change within the run")
+        self.assertIn("HTTP Error 404", str(caught.exception))
+        self.assertIn("listed here", str(caught.exception))
+
+    def test_a_refused_request_is_deferred_too(self):
+        for code in (401, 403, 410):
+            with self.subTest(code=code):
+                error = http_error(code)
+                self.addCleanup(error.close)
+                with self.assertRaises(publish.Defer):
+                    publish.attempt("polling", lambda error=error: (_ for _ in ()).throw(error))
+
+    def test_our_own_failure_still_fails_the_unit(self):
+        calls = []
+
+        def operation():
+            calls.append(1)
+            raise KeyError("Linky.txt")
+
+        with self.assertRaises(KeyError):
+            publish.attempt("building", operation)
         self.assertEqual(len(calls), 1)
+
+
+class HintTests(unittest.TestCase):
+    def test_the_directory_is_where_the_message_points(self):
+        self.assertEqual(
+            publish.directory_of("https://portal.example/pub/JDF/JDF.zip"),
+            "https://portal.example/pub/JDF/")
+
+    def test_a_url_without_a_slash_is_returned_as_it_is(self):
+        self.assertEqual(publish.directory_of("JDF.zip"), "JDF.zip")
 
 
 class ExitCodeTests(unittest.TestCase):

@@ -41,7 +41,17 @@ live sources on 2026-09-30; the commands to reproduce each claim are at the end.
 The server also answers a `HEAD`, and both it and a **one byte range** carry those
 three identifiers, which is what the app's "check for updates" is built on: asking
 whether a downloaded index is still the published one costs about a kilobyte
-rather than a re-download. Measured again on 2026-10-01 the archive was
+rather than a re-download.
+
+**The publication is not a settled contract.** On 27-28 November 2026 the URL went
+from `500` for nine hours to `404` with `/pub/JDF/` emptied - and `/pub/draha/mestske/JDF.zip`
+appeared in its place. That one is the **municipal** set: 44,823,623 bytes, 996
+entries, and ten lines for this region (all `765xxx`), against 13,259 entries and
+about 380 lines from the national archive. Do not point `ARCHIVE_URL` at it: the
+publisher's `len(lines) < 100` guard would refuse it, and if it ever did not, the
+region's lines would simply be missing. When the archive is gone, the answer is to
+wait for the ministry to publish again - the timer defers, keeps serving the last
+verified mapping, and tells the owner if it lasts. Measured again on 2026-10-01 the archive was
 **106,230,086 bytes** with `last-modified: Wed, 30 Sep 2026 19:49:29 GMT` and
 `etag: "a3306dce1451dd1:0"` — the size had gone **down** since the 2026-09-30
 figures above, so the date and the ETag identify a publication, not the size.

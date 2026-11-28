@@ -134,9 +134,13 @@ now hold other lines. Its sources are `tools/publish-mapping.py` and
 deployed by merging.
 
 - A poll that cannot read the portal exits `EX_TEMPFAIL` (75) and the unit counts
-  that as a completed run: the ministry's IIS server answers 500 for hours around
-  a republication. Do not "fix" that by making the unit fail, and do not treat the
-  resulting `deactivated` state as a fault.
+  that as a completed run: the ministry's IIS server answers 500 for hours around a
+  republication, and it has taken `/pub/JDF/` down altogether (404) for a day. Do
+  not "fix" that by making the unit fail, and do not treat the resulting
+  `deactivated` state as a fault.
+- If it stays missing, do **not** repoint `ARCHIVE_URL` at whatever zip appears:
+  `/pub/draha/mestske/JDF.zip` is the municipal set (ten lines for this region, not
+  ~380). See `docs/timetables.md`.
 - `journalctl -u vdvlive-mapping -n 30` says what the last polls saw;
   `cat /var/lib/vdvlive-mapping/state` shows how many deferrals are counted and
   whether the owner has been mailed. Past twelve deferred hours the wrapper mails
