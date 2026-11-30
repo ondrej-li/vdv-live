@@ -22,6 +22,10 @@ sent=$work/sent
 cat > "$work/tools/publish-mapping.py" <<'PY'
 import os, sys
 status = int(os.environ.get("FAKE_STATUS", "0"))
+if status and os.environ.get("FAKE_WORD") == "refused":
+    print("refused: the archive yields 10 lines for this region, which is not "
+          "the timetable")
+    sys.exit(status)
 if status:
     print("deferred: asking the portal for the archive identity failed 3 times, "
           "last: HTTP Error 500: Internal Server Error")
@@ -53,7 +57,7 @@ run() {
     # The wrapper is expected to fail sometimes, which `set -e` would take as a
     # reason to stop testing.
     rc=0
-    SENT=$sent FAKE_STATUS=$1 \
+    SENT=$sent FAKE_STATUS=$1 FAKE_WORD=${2:-deferred} \
     VDV_LIVE_MAPPING=$work/site/jdf-lines.json \
     VDV_LIVE_TOOLS=$work/tools \
     VDV_LIVE_STATE_DIR=$work/state \
@@ -94,6 +98,20 @@ check "the mail names the duration" "$(grep -c 'unverified for 12h' "$sent")" 1
 status=$(run 75)
 check "the next deferral is quiet" "$(mails)" 1
 check "deferred keeps counting" "$(sed -n 's/^deferred=//p' "$work/state/state")" 13
+
+# An archive the region cannot use is a deferral, but the owner hears about it at
+# once - it will not clear by itself, and the app downloads the same URL.
+reset
+status=$(run 75 refused)
+check "a refused archive exits 0" "$status" 0
+check "a refused archive mails on the first hour" "$(mails)" 1
+check "the mail names the archive" \
+    "$(grep -c 'publishes a different timetable archive' "$sent")" 1
+check "the mail says the app is affected" "$(grep -c 'app downloads the same' "$sent")" 1
+run 75 refused > /dev/null
+check "a refused archive does not repeat the mail" "$(mails)" 1
+run 75 deferred > /dev/null
+check "an outage after it stays quiet" "$(mails)" 1
 
 # A failure of our own is not a deferral: the unit must fail, and it mails.
 reset

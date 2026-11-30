@@ -226,7 +226,14 @@ hours around a republication - and on 28 November 2026 it emptied `/pub/JDF/`
 outright and answered 404 for the rest of the day. A poll that could not read it,
 for any of those reasons, exits `EX_TEMPFAIL` (75), which the unit counts as a
 completed run, so a change upstream is not reported as a broken unit; the timer
-tries again next hour. The wrapper
+tries again next hour.
+
+On 30 November 2026 it came back serving a *different* dataset at the same URL:
+44,823,623 bytes - the municipal archive - which yields ten lines for this region
+instead of about 380. The publisher refuses that (`refused:`, still `EX_TEMPFAIL`,
+since no restart fixes it) and the site keeps the last verified mapping. A refusal
+is mailed on the first hour rather than after the twelve-hour grace period,
+because the app downloads the same URL and is affected too. The wrapper
 counts the deferrals and mails the owner once the mapping has been unverified for
 twelve of them, then at most once a day, and once more when the portal answers
 again. Failures that are ours - a mapping with too few lines, an unwritable file -
