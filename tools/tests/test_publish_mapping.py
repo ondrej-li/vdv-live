@@ -7,7 +7,9 @@ November 2026. What matters is which failures it retries, which it reports as
 a real failure for someone to look at.
 """
 
+import contextlib
 import importlib.util
+import io
 import pathlib
 import sys
 import unittest
@@ -128,6 +130,33 @@ class AttemptTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             publish.attempt("building", operation)
         self.assertEqual(len(calls), 1)
+
+
+class UnusableTests(unittest.TestCase):
+    """An archive the region cannot use is a deferral with a distinct word."""
+
+    def test_unusable_is_a_deferral(self):
+        self.assertTrue(issubclass(publish.Unusable, publish.Defer))
+
+    def test_it_is_reported_as_refused_not_deferred(self):
+        # refresh-mapping.sh mails on the word, so it has to be the printed one.
+        original = publish.publish
+
+        def refuse(arguments):
+            raise publish.Unusable("the archive yields 10 lines for this region")
+
+        publish.publish = refuse
+        original_argv = sys.argv
+        sys.argv = ["publish-mapping.py", "/tmp/out.json"]
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = publish.main()
+        finally:
+            publish.publish = original
+            sys.argv = original_argv
+        self.assertEqual(code, publish.DEFERRED)
+        self.assertTrue(out.getvalue().startswith("refused: "), out.getvalue())
 
 
 class HintTests(unittest.TestCase):

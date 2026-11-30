@@ -61,6 +61,17 @@ class Defer(Exception):
     """The portal had nothing to give; the next timer run asks again."""
 
 
+class Unusable(Defer):
+    """The portal published something this region's timetable is not.
+
+    On 30 November 2026 /pub/JDF/JDF.zip became the *municipal* archive: 44.8 MB
+    and ten lines for this region, against 106 MB and about 380. That is not a
+    failure of ours and no restart fixes it, so it is a deferral too - but it is
+    worth hearing about at once rather than after the usual grace period, because
+    the app downloads the same URL and is affected by it as well.
+    """
+
+
 def transient(error):
     """True for a failure that is worth retrying, false for one that is not."""
     if isinstance(error, urllib.error.HTTPError):
@@ -214,6 +225,10 @@ def main():
 
     try:
         return publish(arguments)
+    except Unusable as error:
+        # A distinct word, so refresh-mapping.sh can mail this one immediately.
+        print(f"refused: {error}", flush=True)
+        return DEFERRED
     except Defer as error:
         print(f"deferred: {error}", flush=True)
         return DEFERRED
@@ -242,8 +257,10 @@ def publish(arguments):
         document = jdf_lines_mapping.document_of(built, identity=archive)
 
     if len(built["lines"]) < 100:
-        print(f"refusing to publish {len(built['lines'])} lines: that is not the region's timetable")
-        return 1
+        raise Unusable(
+            f"the archive yields {len(built['lines'])} lines for this region, which is not the "
+            f"timetable; the portal may be publishing another dataset (etag "
+            f"{archive.get('etag') or archive.get('bytes')})")
 
     write_atomically(document, arguments.output)
     if arguments.owner:

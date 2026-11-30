@@ -141,6 +141,11 @@ deployed by merging.
 - If it stays missing, do **not** repoint `ARCHIVE_URL` at whatever zip appears:
   `/pub/draha/mestske/JDF.zip` is the municipal set (ten lines for this region, not
   ~380). See `docs/timetables.md`.
+- Since 30 November 2026 the portal serves that municipal dataset at
+  `/pub/JDF/JDF.zip` itself. The publisher refuses it (`refused: … which is not the
+  timetable`) and keeps the last verified mapping; the unit stays `inactive` and the
+  owner is mailed once a day. Do not "fix" the guard and do not publish the
+  ten-line file.
 - `journalctl -u vdvlive-mapping -n 30` says what the last polls saw;
   `cat /var/lib/vdvlive-mapping/state` shows how many deferrals are counted and
   whether the owner has been mailed. Past twelve deferred hours the wrapper mails

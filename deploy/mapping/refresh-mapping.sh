@@ -82,28 +82,47 @@ last_mail=$(state_value last_mail || echo 0)
 now=$(date +%s)
 detail=$(printf '%s\n' "$output" | tail -1)
 
+# The publisher says "refused:" when the portal is serving something this region
+# cannot use - the municipal archive published at the national URL on 30 November
+# 2026, for instance. That is not a portal outage: it will not clear on its own by
+# the next hour, and the app downloads the same URL, so the owner hears about it
+# straight away instead of after the deferral grace period.
+refused=0
+case "$output" in
+    *refused:*) refused=1 ;;
+esac
+
 if [ "$status" -eq "$DEFERRED" ]; then
     deferred=$((deferred + 1))
     state_set deferred "$deferred"
-    if [ "$deferred" -ge "$DEFERRED_HOURS" ] && [ $((now - last_mail)) -ge "$REMIND_AFTER" ]; then
-        mail "vdv: the timetable mapping is unverified for ${deferred}h" \
-"The ministry portal has not answered for the timetable archive through ${deferred}
-consecutive hourly checks, so the line mapping on vdv.ondralinek.cz could not be
-checked against what the portal now offers.
+    when=${DEFERRED_HOURS}
+    [ "$refused" = "1" ] && when=1
+    if [ "$deferred" -ge "$when" ] && [ $((now - last_mail)) -ge "$REMIND_AFTER" ]; then
+        if [ "$refused" = "1" ]; then
+            subject="vdv: the portal now publishes a different timetable archive"
+            opening="The ministry portal is serving an archive that is not this region's
+timetable, so the published mapping was left as it is. The app downloads the same
+URL, so its own timetables are affected as well."
+        else
+            subject="vdv: the timetable mapping is unverified for ${deferred}h"
+            opening="The ministry portal has not answered for the timetable archive through
+${deferred} consecutive hourly checks, so the published mapping could not be
+checked against what the portal now offers."
+        fi
+        mail "$subject" "$opening
 
 $(describe_mapping)
-last error: $detail
+last line: $detail
 journal: journalctl -u vdvlive-mapping -n 50
 
-The site keeps serving the last mapping that was verified, so nothing is down. If
-this lasts past a republication, lines can start answering \"not in the published
-timetable\"; nothing needs doing until then, and nothing at all if the portal
-recovers - you will get one mail saying so."
+vdv.ondralinek.cz keeps serving the last mapping that was verified, so the site
+itself is not down. Nothing has to be done until the portal publishes the region's
+timetable again; you will get one mail when it does."
         state_set mailed 1
         state_set last_mail "$now"
-        echo "==> mailed: unverified for ${deferred}h"
+        echo "==> mailed: $subject"
     else
-        echo "==> deferred ${deferred}h (mailing at ${DEFERRED_HOURS}h, then daily)"
+        echo "==> deferred ${deferred}h (mailing at ${when}h, then daily)"
     fi
     exit 0
 fi
